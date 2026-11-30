@@ -10,6 +10,7 @@ export default function SensorPage() {
     sessionId,
     accel,
     gyro,
+    gpsStatus,
     error,
     startRecording,
     stopRecording,
@@ -39,10 +40,10 @@ export default function SensorPage() {
 
   const downloadCsv = () => {
     if (logs.length === 0) return
-    const header = 'timestamp,accel_x,accel_y,accel_z,gyro_x,gyro_y,gyro_z,altitude,label'
+    const header = 'timestamp,accel_x,accel_y,accel_z,gyro_x,gyro_y,gyro_z,altitude,latitude,longitude,gps_accuracy,label'
     const rows = logs.map(l =>
       [l.timestamp, l.accel_x, l.accel_y, l.accel_z,
-        l.gyro_x, l.gyro_y, l.gyro_z, l.altitude, l.label].join(',')
+        l.gyro_x, l.gyro_y, l.gyro_z, l.altitude, l.latitude, l.longitude, l.gps_accuracy, l.label].join(',')
     )
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' })
     const a = document.createElement('a')
@@ -58,6 +59,9 @@ export default function SensorPage() {
   }
 
   const fmt = (v: number | null) => v !== null ? v.toFixed(2) : '---'
+  const gpsAnchorCount = logs.filter((log) =>
+    Number.isFinite(log.latitude) && Number.isFinite(log.longitude)
+  ).length
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -75,11 +79,16 @@ export default function SensorPage() {
             {error}
           </div>
         )}
+        {gpsStatus && (
+          <div className={`rounded-xl border p-3 text-sm ${gpsStatus.startsWith('GPS取得済み') ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
+            GPSアンカー {gpsAnchorCount} 件 · {gpsStatus}
+          </div>
+        )}
 
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-amber-800">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-600">Low GPS Design</p>
           <p className="mt-1 text-xs leading-5 text-amber-700">
-            移動中のGPS使用頻度を減らし、写真撮影時に位置を確定させます。記録後にアンカーとセンサーログで経路を確認できます。
+            計測開始から5分ごとにブラウザGPS位置を記録します。写真の位置とGPSアンカー、センサーログを使って経路を確認できます。
           </p>
           <a href="/" className="mt-2 inline-block text-xs font-medium text-amber-800 underline underline-offset-2">
             地図で経路を見る

@@ -36,6 +36,9 @@ export interface SensorLog {
   gyro_z: number | null
   pressure: number | null
   altitude: number | null
+  latitude: number | null
+  longitude: number | null
+  gps_accuracy: number | null
   label: string
   created_at?: string
 }

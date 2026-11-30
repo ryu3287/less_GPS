@@ -68,6 +68,9 @@ export async function POST(request: NextRequest) {
           gyro_z,
           pressure,
           altitude,
+          latitude,
+          longitude,
+          gps_accuracy,
           label
         ) VALUES (
           ${log.session_id},
@@ -80,6 +83,9 @@ export async function POST(request: NextRequest) {
           ${log.gyro_z},
           ${log.pressure},
           ${log.altitude},
+          ${log.latitude ?? null},
+          ${log.longitude ?? null},
+          ${log.gps_accuracy ?? null},
           ${log.label}
         )
       `

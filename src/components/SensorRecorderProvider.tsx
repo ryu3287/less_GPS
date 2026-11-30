@@ -22,6 +22,9 @@ export interface SensorEntry {
   gyro_z: number | null
   pressure: number | null
   altitude: number | null
+  latitude: number | null
+  longitude: number | null
+  gps_accuracy: number | null
   label: string
 }
 
@@ -35,6 +38,7 @@ interface SensorRecorderContextValue {
   gyro: { x: number; y: number; z: number } | null
   pressure: number | null
   altitude: number | null
+  gpsStatus: string | null
   error: string | null
   startRecording: () => Promise<void>
   stopRecording: () => void
@@ -59,6 +63,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   const [gyro, setGyro] = useState<{ x: number; y: number; z: number } | null>(null)
   const [pressure, setPressure] = useState<number | null>(null)
   const [altitude, setAltitude] = useState<number | null>(null)
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [finishedLogs, setFinishedLogs] = useState<SensorEntry[]>([])
   const [hiddenPhotoIds, setHiddenPhotoIds] = useState<Set<string>>(() => new Set())
@@ -71,6 +76,8 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   const logsRef = useRef<SensorEntry[]>([])
   const labelRef = useRef(label)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const gpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const isRecordingRef = useRef(false)
   const pressureSensorRef = useRef<{ stop?: () => void } | null>(null)
 
   useEffect(() => {
@@ -140,6 +147,48 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const requestGpsFix = useCallback(() => {
+    if (!navigator.geolocation) {
+      setGpsStatus('このブラウザではGPSを利用できません。')
+      return
+    }
+
+    setGpsStatus('GPS位置を取得しています...')
+    navigator.geolocation.getCurrentPosition(
+      ({ coords, timestamp }) => {
+        if (!isRecordingRef.current) return
+        const anchor: SensorEntry = {
+          session_id: sessionId,
+          timestamp: new Date(timestamp).toISOString(),
+          accel_x: null,
+          accel_y: null,
+          accel_z: null,
+          gyro_x: null,
+          gyro_y: null,
+          gyro_z: null,
+          pressure: null,
+          altitude: coords.altitude !== null && Number.isFinite(coords.altitude) ? coords.altitude : null,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          gps_accuracy: coords.accuracy,
+          label: labelRef.current,
+        }
+        const next = [...logsRef.current, anchor].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+        logsRef.current = next
+        setLogs(next)
+        if (anchor.altitude !== null) {
+          altitudeRef.current = anchor.altitude
+          setAltitude(anchor.altitude)
+        }
+        setGpsStatus(`GPS取得済み（精度 約${Math.round(coords.accuracy)}m）`)
+      },
+      (gpsError) => {
+        if (isRecordingRef.current) setGpsStatus(`GPSを取得できませんでした: ${gpsError.message}`)
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    )
+  }, [sessionId])
+
   const togglePhotoVisibility = useCallback((photoId: string) => {
     setHiddenPhotoIds((previous) => {
       const next = new Set(previous)
@@ -185,18 +234,9 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener('devicemotion', handleMotion)
     startPressureSensor()
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          if (coords.altitude !== null && Number.isFinite(coords.altitude)) {
-            altitudeRef.current = coords.altitude
-            setAltitude(coords.altitude)
-          }
-        },
-        () => { /* 高度が取得できない端末は気圧値のみ表示 */ },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-      )
-    }
+    isRecordingRef.current = true
+    setGpsStatus('最初のGPS取得は5分後です。')
+    gpsIntervalRef.current = setInterval(requestGpsFix, 5 * 60 * 1000)
     setIsRecording(true)
     intervalRef.current = setInterval(() => {
       const next = [...logsRef.current, {
@@ -212,17 +252,23 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
         altitude: pressureRef.current
           ? 44330 * (1 - Math.pow(pressureRef.current / 1013.25, 1 / 5.255))
           : altitudeRef.current,
+        latitude: null,
+        longitude: null,
+        gps_accuracy: null,
         label: labelRef.current,
       }]
       logsRef.current = next
       setLogs(next)
     }, 200)
-  }, [handleMotion, sessionId, startPressureSensor])
+  }, [handleMotion, requestGpsFix, sessionId, startPressureSensor])
 
   const stopRecording = useCallback(() => {
+    isRecordingRef.current = false
     window.removeEventListener('devicemotion', handleMotion)
     if (intervalRef.current) clearInterval(intervalRef.current)
     intervalRef.current = null
+    if (gpsIntervalRef.current) clearInterval(gpsIntervalRef.current)
+    gpsIntervalRef.current = null
     pressureSensorRef.current?.stop?.()
     pressureSensorRef.current = null
     setFinishedLogs(logsRef.current)
@@ -230,8 +276,10 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   }, [handleMotion])
 
   useEffect(() => () => {
+    isRecordingRef.current = false
     window.removeEventListener('devicemotion', handleMotion)
     if (intervalRef.current) clearInterval(intervalRef.current)
+    if (gpsIntervalRef.current) clearInterval(gpsIntervalRef.current)
     pressureSensorRef.current?.stop?.()
   }, [handleMotion])
 
@@ -259,6 +307,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
           gyro,
           pressure,
           altitude,
+          gpsStatus,
           error,
           startRecording,
           stopRecording,

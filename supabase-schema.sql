@@ -36,10 +36,18 @@ create table if not exists sensor_logs (
   pressure double precision,
   -- 推定高度 (m) ※気圧から計算
   altitude double precision,
+  -- GPSアンカー（計測開始から5分ごと）
+  latitude double precision,
+  longitude double precision,
+  gps_accuracy double precision,
   -- メモ（歩行中・電車乗車中など手動ラベル）
   label text,
   created_at timestamptz default now()
 );
+
+alter table sensor_logs add column if not exists latitude double precision;
+alter table sensor_logs add column if not exists longitude double precision;
+alter table sensor_logs add column if not exists gps_accuracy double precision;
 
 alter table sensor_logs enable row level security;
 

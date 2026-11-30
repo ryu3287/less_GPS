@@ -17,15 +17,15 @@ export function getOrderedPhotos(photos: Photo[]): Photo[] {
     })
 }
 
-function estimateSensorSegment(start: Photo, end: Photo, logs: SensorLog[]): TravelPathPoint[] {
+function estimateSensorSegment(start: TravelPathPoint, end: TravelPathPoint, logs: SensorLog[]): TravelPathPoint[] {
   const direct = [start, end].map((photo) => ({
-    lat: photo.latitude as number,
-    lng: photo.longitude as number,
-    photoId: photo.id,
-    timestamp: photo.taken_at ?? undefined,
+    lat: photo.lat,
+    lng: photo.lng,
+    photoId: photo.photoId,
+    timestamp: photo.timestamp,
   }))
-  const startTime = start.taken_at ? new Date(start.taken_at).getTime() : NaN
-  const endTime = end.taken_at ? new Date(end.taken_at).getTime() : NaN
+  const startTime = start.timestamp ? new Date(start.timestamp).getTime() : NaN
+  const endTime = end.timestamp ? new Date(end.timestamp).getTime() : NaN
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) return direct
 
   const logsInRange = logs
@@ -69,11 +69,11 @@ function estimateSensorSegment(start: Photo, end: Photo, logs: SensorLog[]): Tra
   }
   if (steps.length < 3) return direct
 
-  const middleLatitude = ((start.latitude as number) + (end.latitude as number)) / 2
+  const middleLatitude = (start.lat + end.lat) / 2
   const metersPerLatitudeDegree = 111320
   const metersPerLongitudeDegree = metersPerLatitudeDegree * Math.cos(middleLatitude * Math.PI / 180)
-  const targetEast = ((end.longitude as number) - (start.longitude as number)) * metersPerLongitudeDegree
-  const targetNorth = ((end.latitude as number) - (start.latitude as number)) * metersPerLatitudeDegree
+  const targetEast = (end.lng - start.lng) * metersPerLongitudeDegree
+  const targetNorth = (end.lat - start.lat) * metersPerLatitudeDegree
   const targetDistance = Math.hypot(targetEast, targetNorth)
   if (targetDistance < 1 || metersPerLongitudeDegree < 1) return direct
 
@@ -104,8 +104,8 @@ function estimateSensorSegment(start: Photo, end: Photo, logs: SensorLog[]): Tra
     east += rotatedEast * scale
     north += rotatedNorth * scale
     points.push({
-      lat: (start.latitude as number) + north / metersPerLatitudeDegree,
-      lng: (start.longitude as number) + east / metersPerLongitudeDegree,
+      lat: start.lat + north / metersPerLatitudeDegree,
+      lng: start.lng + east / metersPerLongitudeDegree,
       timestamp: steps[points.length - 1]?.time
         ? new Date(steps[points.length - 1].time).toISOString()
         : undefined,
@@ -126,7 +126,54 @@ export function buildTravelPath(photos: Photo[], sensorLogs: SensorLog[] = []): 
   }
 
   return ordered.slice(1).flatMap((photo, index) => {
-    const segment = estimateSensorSegment(ordered[index], photo, sensorLogs)
+    const startPhoto = ordered[index]
+    const startTime = startPhoto.taken_at ? new Date(startPhoto.taken_at).getTime() : NaN
+    const endTime = photo.taken_at ? new Date(photo.taken_at).getTime() : NaN
+    const logsInRange = sensorLogs.filter((log) => {
+      const time = new Date(log.timestamp).getTime()
+      return Number.isFinite(time) && time >= startTime && time <= endTime
+    })
+    const walkingLogs = logsInRange.filter((log) => log.label === '歩行中')
+    const sessionCandidates = walkingLogs.length > 0
+      ? walkingLogs
+      : logsInRange.filter((log) => Number.isFinite(log.latitude) && Number.isFinite(log.longitude))
+    const sessionCounts = new Map<string, number>()
+    for (const log of sessionCandidates) {
+      sessionCounts.set(log.session_id, (sessionCounts.get(log.session_id) ?? 0) + 1)
+    }
+    const sessionId = [...sessionCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+    const sessionLogs = logsInRange.filter((log) => log.session_id === sessionId)
+    const anchors: TravelPathPoint[] = [
+      {
+        lat: startPhoto.latitude as number,
+        lng: startPhoto.longitude as number,
+        photoId: startPhoto.id,
+        timestamp: startPhoto.taken_at ?? undefined,
+      },
+      ...sessionLogs
+        .filter((log) => Number.isFinite(log.latitude) && Number.isFinite(log.longitude))
+        .map((log) => ({
+          lat: log.latitude as number,
+          lng: log.longitude as number,
+          timestamp: log.timestamp,
+        })),
+      {
+        lat: photo.latitude as number,
+        lng: photo.longitude as number,
+        photoId: photo.id,
+        timestamp: photo.taken_at ?? undefined,
+      },
+    ].sort((a, b) => new Date(a.timestamp ?? 0).getTime() - new Date(b.timestamp ?? 0).getTime())
+    const segment = anchors.slice(1).flatMap((anchor, anchorIndex) => {
+      const legLogs = sessionLogs.filter((log) => {
+        const time = new Date(log.timestamp).getTime()
+        const from = new Date(anchors[anchorIndex].timestamp ?? 0).getTime()
+        const to = new Date(anchor.timestamp ?? 0).getTime()
+        return time >= from && time <= to
+      })
+      const leg = estimateSensorSegment(anchors[anchorIndex], anchor, legLogs)
+      return anchorIndex === 0 ? leg : leg.slice(1)
+    })
     return index === 0 ? segment : segment.slice(1)
   })
 }
