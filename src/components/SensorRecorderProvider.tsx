@@ -135,7 +135,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
       // @ts-expect-error Sensor API
       const PressureSensor = window.AbsolutePressureSensor || window.PressureSensor
       if (!PressureSensor) return
-      const sensor = new PressureSensor({ frequency: 1 })
+      const sensor = new PressureSensor({ frequency: 0.5 })
       sensor.addEventListener('reading', () => {
         pressureRef.current = sensor.pressure
         setPressure(sensor.pressure)
@@ -259,7 +259,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
       }]
       logsRef.current = next
       setLogs(next)
-    }, 200)
+    }, 400)
   }, [handleMotion, requestGpsFix, sessionId, startPressureSensor])
 
   const stopRecording = useCallback(() => {
