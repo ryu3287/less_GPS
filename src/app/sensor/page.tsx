@@ -6,12 +6,16 @@ import { useSensorRecorder } from '@/components/SensorRecorderProvider'
 export default function SensorPage() {
   const {
     isRecording,
+    isUploadingLogs,
+    pendingUploadCount,
+    uploadError,
     logs,
     sessionId,
     accel,
     gyro,
     gpsStatus,
     error,
+    flushLogs,
     startRecording,
     stopRecording,
     clearLogs: clearRecordedLogs,
@@ -20,17 +24,18 @@ export default function SensorPage() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
 
   const saveToDb = async () => {
-    if (logs.length === 0) return
+    if (pendingUploadCount === 0) return
     setSaving(true)
     setSaveMsg(null)
     try {
-      const res = await fetch('/api/sensor-logs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logs }),
-      })
-      const data = await res.json()
-      setSaveMsg(data.success ? `✅ ${data.count}件を保存しました` : `❌ 保存失敗: ${data.error}`)
+      const result = await flushLogs()
+      if (result.error) {
+        setSaveMsg(`❌ 保存失敗: ${result.error}`)
+      } else {
+        setSaveMsg(result.sent > 0
+          ? `✅ ${result.sent}件を保存しました`
+          : '✅ 未送信のログはありません')
+      }
     } catch (e) {
       setSaveMsg(`❌ エラー: ${String(e)}`)
     } finally {
@@ -84,6 +89,17 @@ export default function SensorPage() {
             GPSアンカー {gpsAnchorCount} 件 · {gpsStatus}
           </div>
         )}
+        <div className={`rounded-xl border p-3 text-sm ${
+          uploadError ? 'border-red-200 bg-red-50 text-red-700' : 'border-stone-200 bg-white text-stone-600'
+        }`} role="status">
+          {uploadError
+            ? `自動送信に失敗しました。未送信 ${pendingUploadCount} 件: ${uploadError}`
+            : isUploadingLogs
+              ? `センサーログを送信中...（未送信 ${pendingUploadCount} 件）`
+              : pendingUploadCount > 0
+                ? `未送信ログ ${pendingUploadCount} 件（250件ごとに自動送信）`
+                : 'ログは計測中に自動送信されます'}
+        </div>
 
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-amber-800">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-600">Low GPS Design</p>
@@ -149,10 +165,10 @@ export default function SensorPage() {
         <div className="grid grid-cols-3 gap-2">
           <button
             onClick={saveToDb}
-            disabled={logs.length === 0 || saving}
+            disabled={pendingUploadCount === 0 || saving || isUploadingLogs}
             className="py-3 bg-green-500 text-white rounded-xl text-sm font-medium disabled:opacity-40 active:bg-green-600 transition-colors"
           >
-            {saving ? '保存中' : '💾 保存'}
+            {saving ? '保存中' : `💾 未送信 ${pendingUploadCount}件を保存`}
           </button>
           <button
             onClick={downloadCsv}
@@ -163,7 +179,7 @@ export default function SensorPage() {
           </button>
           <button
             onClick={clearLogs}
-            disabled={logs.length === 0 || isRecording}
+            disabled={logs.length === 0 || isRecording || isUploadingLogs}
             className="py-3 border border-stone-200 text-stone-500 rounded-xl text-sm font-medium disabled:opacity-40 active:bg-stone-50 transition-colors"
           >
             クリア

@@ -30,6 +30,9 @@ export interface SensorEntry {
 
 interface SensorRecorderContextValue {
   isRecording: boolean
+  isUploadingLogs: boolean
+  pendingUploadCount: number
+  uploadError: string | null
   label: string
   setLabel: (label: string) => void
   logs: SensorEntry[]
@@ -40,6 +43,7 @@ interface SensorRecorderContextValue {
   altitude: number | null
   gpsStatus: string | null
   error: string | null
+  flushLogs: () => Promise<{ sent: number; error: string | null }>
   startRecording: () => Promise<void>
   stopRecording: () => void
   clearLogs: () => void
@@ -47,6 +51,8 @@ interface SensorRecorderContextValue {
 
 const SensorRecorderContext = createContext<SensorRecorderContextValue | null>(null)
 const FinishedSensorLogsContext = createContext<SensorEntry[]>([])
+const SENSOR_LOG_BATCH_SIZE = 250
+const SENSOR_LOG_RETRY_INTERVAL_MS = 60 * 1000
 const MapPhotoVisibilityContext = createContext<{
   hiddenPhotoIds: Set<string>
   isMapVisibilityReady: boolean
@@ -56,6 +62,9 @@ const MapPhotoVisibilityContext = createContext<{
 
 export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   const [isRecording, setIsRecording] = useState(false)
+  const [isUploadingLogs, setIsUploadingLogs] = useState(false)
+  const [pendingUploadCount, setPendingUploadCount] = useState(0)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const [label, setLabelState] = useState('歩行中')
   const [logs, setLogs] = useState<SensorEntry[]>([])
   const [sessionId] = useState(() => `session_${Date.now()}`)
@@ -77,7 +86,10 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   const labelRef = useRef(label)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const gpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const uploadRetryIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isRecordingRef = useRef(false)
+  const pendingLogsRef = useRef<SensorEntry[]>([])
+  const isUploadingLogsRef = useRef(false)
   const pressureSensorRef = useRef<{ stop?: () => void } | null>(null)
 
   useEffect(() => {
@@ -108,6 +120,53 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     labelRef.current = label
   }, [label])
+
+  const flushLogs = useCallback(async () => {
+    if (isUploadingLogsRef.current || pendingLogsRef.current.length === 0) {
+      return { sent: 0, error: null }
+    }
+
+    isUploadingLogsRef.current = true
+    setIsUploadingLogs(true)
+    setUploadError(null)
+    let sent = 0
+
+    try {
+      while (pendingLogsRef.current.length > 0) {
+        const batch = pendingLogsRef.current.slice(0, SENSOR_LOG_BATCH_SIZE)
+        const response = await fetch('/api/sensor-logs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ logs: batch }),
+        })
+        const data = await response.json()
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || `HTTP ${response.status}`)
+        }
+
+        pendingLogsRef.current.splice(0, batch.length)
+        setPendingUploadCount(pendingLogsRef.current.length)
+        sent += data.count
+      }
+
+      return { sent, error: null }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      setUploadError(message)
+      return { sent, error: message }
+    } finally {
+      isUploadingLogsRef.current = false
+      setIsUploadingLogs(false)
+    }
+  }, [])
+
+  const queueLogForUpload = useCallback((log: SensorEntry) => {
+    pendingLogsRef.current.push(log)
+    setPendingUploadCount(pendingLogsRef.current.length)
+    if (pendingLogsRef.current.length === SENSOR_LOG_BATCH_SIZE) {
+      void flushLogs()
+    }
+  }, [flushLogs])
 
   const handleMotion = useCallback((event: DeviceMotionEvent) => {
     if (event.accelerationIncludingGravity) {
@@ -176,6 +235,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
         const next = [...logsRef.current, anchor].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
         logsRef.current = next
         setLogs(next)
+        queueLogForUpload(anchor)
         if (anchor.altitude !== null) {
           altitudeRef.current = anchor.altitude
           setAltitude(anchor.altitude)
@@ -187,7 +247,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     )
-  }, [sessionId])
+  }, [queueLogForUpload, sessionId])
 
   const togglePhotoVisibility = useCallback((photoId: string) => {
     setHiddenPhotoIds((previous) => {
@@ -235,11 +295,15 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
     window.addEventListener('devicemotion', handleMotion)
     startPressureSensor()
     isRecordingRef.current = true
+    if (pendingLogsRef.current.length > 0) void flushLogs()
+    uploadRetryIntervalRef.current = setInterval(() => {
+      void flushLogs()
+    }, SENSOR_LOG_RETRY_INTERVAL_MS)
     setGpsStatus('最初のGPS取得は5分後です。')
     gpsIntervalRef.current = setInterval(requestGpsFix, 5 * 60 * 1000)
     setIsRecording(true)
     intervalRef.current = setInterval(() => {
-      const next = [...logsRef.current, {
+      const log: SensorEntry = {
         session_id: sessionId,
         timestamp: new Date().toISOString(),
         accel_x: accelRef.current?.x ?? null,
@@ -256,11 +320,13 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
         longitude: null,
         gps_accuracy: null,
         label: labelRef.current,
-      }]
+      }
+      const next = [...logsRef.current, log]
       logsRef.current = next
       setLogs(next)
+      queueLogForUpload(log)
     }, 400)
-  }, [handleMotion, requestGpsFix, sessionId, startPressureSensor])
+  }, [flushLogs, handleMotion, queueLogForUpload, requestGpsFix, sessionId, startPressureSensor])
 
   const stopRecording = useCallback(() => {
     isRecordingRef.current = false
@@ -269,19 +335,24 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
     intervalRef.current = null
     if (gpsIntervalRef.current) clearInterval(gpsIntervalRef.current)
     gpsIntervalRef.current = null
+    if (uploadRetryIntervalRef.current) clearInterval(uploadRetryIntervalRef.current)
+    uploadRetryIntervalRef.current = null
     pressureSensorRef.current?.stop?.()
     pressureSensorRef.current = null
     setFinishedLogs(logsRef.current)
     setIsRecording(false)
-  }, [handleMotion])
+    void flushLogs()
+  }, [flushLogs, handleMotion])
 
   useEffect(() => () => {
     isRecordingRef.current = false
     window.removeEventListener('devicemotion', handleMotion)
     if (intervalRef.current) clearInterval(intervalRef.current)
     if (gpsIntervalRef.current) clearInterval(gpsIntervalRef.current)
+    if (uploadRetryIntervalRef.current) clearInterval(uploadRetryIntervalRef.current)
     pressureSensorRef.current?.stop?.()
-  }, [handleMotion])
+    void flushLogs()
+  }, [flushLogs, handleMotion])
 
   const setLabel = (nextLabel: string) => {
     labelRef.current = nextLabel
@@ -292,6 +363,9 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
     logsRef.current = []
     setLogs([])
     setFinishedLogs([])
+    pendingLogsRef.current = []
+    setPendingUploadCount(0)
+    setUploadError(null)
   }
 
   return (
@@ -299,6 +373,9 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
       <FinishedSensorLogsContext.Provider value={isRecording ? logs : finishedLogs}>
         <SensorRecorderContext.Provider value={{
           isRecording,
+          isUploadingLogs,
+          pendingUploadCount,
+          uploadError,
           label,
           setLabel,
           logs,
@@ -309,6 +386,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
           altitude,
           gpsStatus,
           error,
+          flushLogs,
           startRecording,
           stopRecording,
           clearLogs,
