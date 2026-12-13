@@ -299,7 +299,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
     uploadRetryIntervalRef.current = setInterval(() => {
       void flushLogs()
     }, SENSOR_LOG_RETRY_INTERVAL_MS)
-    setGpsStatus('最初のGPS取得は5分後です。')
+    requestGpsFix()
     gpsIntervalRef.current = setInterval(requestGpsFix, 5 * 60 * 1000)
     setIsRecording(true)
     intervalRef.current = setInterval(() => {

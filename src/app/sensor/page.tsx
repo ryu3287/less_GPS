@@ -104,7 +104,7 @@ export default function SensorPage() {
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-amber-800">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-600">Low GPS Design</p>
           <p className="mt-1 text-xs leading-5 text-amber-700">
-            計測開始から5分ごとにブラウザGPS位置を記録します。写真の位置とGPSアンカー、センサーログを使って経路を確認できます。
+            計測開始時と、その後5分ごとにブラウザGPS位置を記録します。写真の位置とGPSアンカー、センサーログを使って経路を確認できます。
           </p>
           <a href="/" className="mt-2 inline-block text-xs font-medium text-amber-800 underline underline-offset-2">
             地図で経路を見る
