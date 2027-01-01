@@ -24,6 +24,7 @@ export default function HomePage() {
     isMapVisibilityReady,
     togglePhotoVisibility,
     setPhotoVisibility,
+    setGpsRoutePhotoIds,
   } = useMapPhotoVisibility()
   // スマホ用：サイドバー表示切り替え
   const [showSidebar, setShowSidebar] = useState(false)
@@ -99,6 +100,11 @@ export default function HomePage() {
   const mapPhotos = isMapVisibilityReady
     ? photosWithLocation.filter((photo) => !hiddenPhotoIds.has(photo.id))
     : []
+  useEffect(() => {
+    if (!loading && isMapVisibilityReady) {
+      setGpsRoutePhotoIds(mapPhotos.map((photo) => photo.id))
+    }
+  }, [loading, isMapVisibilityReady, mapPhotos, setGpsRoutePhotoIds])
   const toggleMapVisibility = useCallback((photoId: string) => {
     const hiding = !hiddenPhotoIds.has(photoId)
     togglePhotoVisibility(photoId)

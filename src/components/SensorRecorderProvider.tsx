@@ -58,6 +58,8 @@ const MapPhotoVisibilityContext = createContext<{
   isMapVisibilityReady: boolean
   togglePhotoVisibility: (photoId: string) => void
   setPhotoVisibility: (photoIds: string[], visible: boolean) => void
+  gpsRoutePhotoIds: string[] | null
+  setGpsRoutePhotoIds: (photoIds: string[]) => void
 } | null>(null)
 
 export function SensorRecorderProvider({ children }: { children: ReactNode }) {
@@ -77,6 +79,7 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
   const [finishedLogs, setFinishedLogs] = useState<SensorEntry[]>([])
   const [hiddenPhotoIds, setHiddenPhotoIds] = useState<Set<string>>(() => new Set())
   const [isMapVisibilityReady, setIsMapVisibilityReady] = useState(false)
+  const [gpsRoutePhotoIds, setGpsRoutePhotoIdsState] = useState<string[] | null>(null)
 
   const accelRef = useRef<{ x: number; y: number; z: number } | null>(null)
   const gyroRef = useRef<{ x: number; y: number; z: number } | null>(null)
@@ -267,12 +270,29 @@ export function SensorRecorderProvider({ children }: { children: ReactNode }) {
       return next
     })
   }, [])
+  const setGpsRoutePhotoIds = useCallback((photoIds: string[]) => {
+    setGpsRoutePhotoIdsState((previous) => {
+      if (previous?.length === photoIds.length && previous.every((id, index) => id === photoIds[index])) {
+        return previous
+      }
+      return photoIds
+    })
+  }, [])
   const mapPhotoVisibility = useMemo(() => ({
     hiddenPhotoIds,
     isMapVisibilityReady,
     togglePhotoVisibility,
     setPhotoVisibility,
-  }), [hiddenPhotoIds, isMapVisibilityReady, setPhotoVisibility, togglePhotoVisibility])
+    gpsRoutePhotoIds,
+    setGpsRoutePhotoIds,
+  }), [
+    hiddenPhotoIds,
+    isMapVisibilityReady,
+    setPhotoVisibility,
+    togglePhotoVisibility,
+    gpsRoutePhotoIds,
+    setGpsRoutePhotoIds,
+  ])
 
   const startRecording = useCallback(async () => {
     setError(null)
