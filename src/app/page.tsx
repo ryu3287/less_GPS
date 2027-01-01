@@ -7,7 +7,7 @@ import MapView from '@/components/MapView'
 import PhotoSidebar from '@/components/PhotoSidebar'
 import TagFilter from '@/components/TagFilter'
 import { useFinishedSensorLogs, useMapPhotoVisibility } from '@/components/SensorRecorderProvider'
-import { buildTravelPath, summarizeTravelMode } from '@/lib/travel'
+import { buildTravelPath } from '@/lib/travel'
 import { SensorLog } from '@/types'
 
 export default function HomePage() {
@@ -46,8 +46,6 @@ export default function HomePage() {
     }
     return [...uniqueLogs.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
   }, [storedSensorLogs, finishedSensorLogs])
-  const travelSummary = useMemo(() => summarizeTravelMode(photos), [photos])
-
   const fetchPhotos = useCallback(async () => {
     setLoading(true)
     try {
@@ -209,25 +207,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="absolute bottom-4 left-3 z-10 max-w-[min(70vw,340px)] rounded-2xl border border-white/80 bg-white/95 px-3.5 py-3 shadow-[0_4px_18px_rgba(15,23,42,0.18)] backdrop-blur-xl sm:bottom-4 sm:left-[392px]">
-        <div className="flex items-start gap-2">
-          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
-          <div>
-            <p className="text-xs font-semibold text-stone-800">低GPSモード</p>
-            <p className="mt-0.5 text-[11px] leading-4 text-stone-500">
-              GPSアンカー {typeof travelSummary === 'object' ? travelSummary.anchorCount : 0} 点 · センサーログ {routeSensorLogs.length} 件
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={toggleAllMapPhotos}
-            disabled={photosWithLocation.length === 0 || !isMapVisibilityReady}
-            className="ml-1 shrink-0 rounded-lg bg-stone-100 px-2 py-1.5 text-[10px] font-medium text-stone-700 hover:bg-stone-200 disabled:opacity-40 sm:hidden"
-          >
-            {mapPhotos.length === 0 ? '全表示' : '全解除'}
-          </button>
-        </div>
-      </div>
 
       {/* Mobile photo sheet */}
       {showSidebar && (
