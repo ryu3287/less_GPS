@@ -133,7 +133,7 @@ export default function HomePage() {
       )}
 
       {/* Desktop floating search and photo panel */}
-      <aside className="absolute bottom-4 left-4 top-4 z-10 hidden w-[360px] max-w-[calc(100%-32px)] flex-col overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-[0_8px_32px_rgba(15,23,42,0.18)] backdrop-blur-xl sm:flex">
+      <aside className="absolute bottom-20 left-4 top-4 z-10 hidden w-[360px] max-w-[calc(100%-32px)] flex-col overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-[0_8px_32px_rgba(15,23,42,0.18)] backdrop-blur-xl sm:flex">
         <div className="border-b border-stone-100 p-4">
           <div className="mb-3 flex items-center justify-between">
             <div>
