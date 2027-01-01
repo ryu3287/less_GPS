@@ -202,8 +202,20 @@ export default function HomePage() {
           {searchQuery && <button type="button" onClick={() => setSearchQuery('')} className="text-lg text-stone-400" aria-label="検索をクリア">×</button>}
           <Link href="/upload" className="shrink-0 rounded-full bg-sky-600 px-3 py-2 text-xs font-semibold text-white">追加</Link>
         </div>
-        <div className="max-h-16 overflow-y-auto rounded-xl bg-white/90 p-2 shadow-md backdrop-blur-xl">
-          <TagFilter selectedTags={selectedTags} onTagsChange={setSelectedTags} refreshKey={tagRefreshKey} />
+        <div className="rounded-xl bg-white/90 p-2 shadow-md backdrop-blur-xl">
+          <div className="max-h-16 overflow-y-auto">
+            <TagFilter selectedTags={selectedTags} onTagsChange={setSelectedTags} refreshKey={tagRefreshKey} />
+          </div>
+          <div className="mt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowSidebar(true)}
+              className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-xs font-medium text-stone-700 shadow-sm"
+            >
+              <span aria-hidden="true">▤</span>
+              写真 {searchedPhotos.length}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -256,15 +268,6 @@ export default function HomePage() {
         </>
       )}
 
-      {/* Mobile photo list control */}
-      <button
-        type="button"
-        onClick={() => setShowSidebar(true)}
-        className="sm:hidden absolute bottom-[76px] right-3 z-10 flex h-12 items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-stone-700 shadow-[0_4px_18px_rgba(15,23,42,0.2)]"
-      >
-        <span aria-hidden="true">▤</span>
-        写真 {searchedPhotos.length}
-      </button>
     </div>
   )
 }
