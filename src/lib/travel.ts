@@ -17,6 +17,33 @@ export function getOrderedPhotos(photos: Photo[]): Photo[] {
     })
 }
 
+export function buildGpsOnlyPath(
+  photos: Photo[],
+  gpsLogs: Pick<SensorLog, 'latitude' | 'longitude' | 'timestamp'>[] = [],
+): TravelPathPoint[] {
+  const photoPoints = getOrderedPhotos(photos).map((photo) => ({
+    lat: photo.latitude as number,
+    lng: photo.longitude as number,
+    photoId: photo.id,
+    timestamp: photo.taken_at ?? undefined,
+  }))
+  const gpsLogPoints = gpsLogs.flatMap((log) => {
+    if (
+      log.latitude === null || log.longitude === null ||
+      !Number.isFinite(log.latitude) || !Number.isFinite(log.longitude) ||
+      !Number.isFinite(new Date(log.timestamp).getTime())
+    ) return []
+    return [{ lat: log.latitude, lng: log.longitude, timestamp: log.timestamp }]
+  })
+  const points = [...photoPoints, ...gpsLogPoints]
+  const timestampValue = (timestamp?: string) => {
+    if (!timestamp) return Number.NEGATIVE_INFINITY
+    const time = new Date(timestamp).getTime()
+    return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY
+  }
+  return points.sort((a, b) => timestampValue(a.timestamp) - timestampValue(b.timestamp))
+}
+
 function estimateSensorSegment(start: TravelPathPoint, end: TravelPathPoint, logs: SensorLog[]): TravelPathPoint[] {
   const direct = [start, end].map((photo) => ({
     lat: photo.lat,

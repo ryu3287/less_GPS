@@ -10,6 +10,7 @@ export default function Navbar() {
 
   const links = [
     { href: '/', label: '地図' },
+    { href: '/gps-route', label: 'GPSルート' },
     { href: '/upload', label: '写真' },
     { href: '/sensor', label: 'センサー' },
   ]

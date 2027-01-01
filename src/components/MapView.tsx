@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { Loader } from '@googlemaps/js-api-loader'
 import { Photo } from '@/types'
 import { buildTravelPath, TravelPathPoint } from '@/lib/travel'
@@ -26,6 +26,7 @@ interface MapViewProps {
 export default function MapView({ photos, selectedPhoto, onSelectPhoto, routePoints = [] }: MapViewProps) {
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<google.maps.Map | null>(null)
+  const [mapReady, setMapReady] = useState(false)
   const markersRef = useRef<google.maps.Marker[]>([])
   const markersByPhotoIdRef = useRef(new Map<string, google.maps.Marker>())
   const polylineRef = useRef<google.maps.Polyline | null>(null)
@@ -72,16 +73,16 @@ export default function MapView({ photos, selectedPhoto, onSelectPhoto, routePoi
       })
       mapInstanceRef.current = map
       infoWindowRef.current = new google.maps.InfoWindow()
+      setMapReady(true)
     })
   }, [])
 
   useEffect(() => {
-    if (!mapInstanceRef.current) return
+    if (!mapReady || !mapInstanceRef.current) return
     markersRef.current.forEach((m) => m.setMap(null))
     markersRef.current = []
     markersByPhotoIdRef.current.clear()
     polylineRef.current?.setMap(null)
-    if (photos.length === 0) return
 
     const bounds = new google.maps.LatLngBounds()
     const path: google.maps.LatLngLiteral[] = []
@@ -113,6 +114,8 @@ export default function MapView({ photos, selectedPhoto, onSelectPhoto, routePoi
       markersByPhotoIdRef.current.set(photo.id, marker)
     })
 
+    effectiveRoute.forEach((point) => bounds.extend(point))
+
     if (effectiveRoute.length > 1) {
       polylineRef.current = new google.maps.Polyline({
         path: effectiveRoute,
@@ -135,13 +138,14 @@ export default function MapView({ photos, selectedPhoto, onSelectPhoto, routePoi
       polylineRef.current.setMap(mapInstanceRef.current)
     }
 
-    if (path.length === 1) {
-      mapInstanceRef.current.setCenter(path[0])
+    if (effectiveRoute.length === 0 && path.length === 0) return
+    if (effectiveRoute.length <= 1 && path.length <= 1) {
+      mapInstanceRef.current.setCenter(effectiveRoute[0] ?? path[0])
       mapInstanceRef.current.setZoom(12)
-    } else if (path.length > 1) {
+    } else {
       mapInstanceRef.current.fitBounds(bounds, 60)
     }
-  }, [photos, buildInfoWindowContent, routePoints])
+  }, [photos, buildInfoWindowContent, routePoints, mapReady])
 
   useEffect(() => {
     markersByPhotoIdRef.current.forEach((marker, photoId) => {
@@ -151,11 +155,11 @@ export default function MapView({ photos, selectedPhoto, onSelectPhoto, routePoi
   }, [selectedPhoto])
 
   useEffect(() => {
-    if (!selectedPhoto || !mapInstanceRef.current) return
+    if (!mapReady || !selectedPhoto || !mapInstanceRef.current) return
     if (selectedPhoto.latitude && selectedPhoto.longitude) {
       mapInstanceRef.current.panTo({ lat: selectedPhoto.latitude, lng: selectedPhoto.longitude })
     }
-  }, [selectedPhoto])
+  }, [selectedPhoto, mapReady])
 
   return <div ref={mapRef} className="map-container" style={{ height: '100%', width: '100%' }} />
 }
