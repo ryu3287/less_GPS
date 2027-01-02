@@ -15,8 +15,12 @@ export async function GET() {
       }
     }
 
+    const tagNameCollator = new Intl.Collator('ja', {
+      numeric: true,
+      sensitivity: 'base',
+    })
     const tags = Object.entries(tagCounts)
-      .sort((a, b) => b[1] - a[1])
+      .sort(([tagA], [tagB]) => tagNameCollator.compare(tagA, tagB))
       .map(([tag, count]) => ({ tag, count }))
 
     return NextResponse.json({ tags })
